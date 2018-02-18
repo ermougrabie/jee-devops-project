@@ -39,7 +39,15 @@ services:
       - "8080:8080"
 ```
 
-Here's another docker-compose.yml file, but in that case with traefik as a reverse proxy, a mysql, two backend servers and the seed-angular as frontend:
+In order to run this configuration use the command:
+
+```bash
+docker-compose up -d
+```
+
+Once started, browse http://localhost:8080/seed/swagger/ in order to get the API main page
+
+Here's the file docker-compose-with-elk.yml file. In this case, several containers will start, with traefik as a reverse proxy, mysql, two backend servers, seed-angular as frontend in a nginx server and elasticsearch, logstash and kibana:
 
 ```yaml
 version: "2"
@@ -67,12 +75,13 @@ services:
     image: systelab/seed-jee:latest
     labels:
       - "traefik.frontend.rule=PathPrefix:/"
-      - "traefik.frontend.priority=3"
+      - "traefik.frontend.priority=1"
       - "traefik.weight=1"
       - "traefik.port=8080"
       - "traefik.backend.loadbalancer.method=wrr"
     depends_on:
       - db
+      - logstash
     environment:
       - MYSQL_URI=db:3306
       - MYSQL_HOST=db
@@ -80,6 +89,8 @@ services:
       - MYSQL_DATABASE=SEED
       - MYSQL_USER=SEED
       - MYSQL_PASSWORD=SEED
+      - LOGSTASH_HOST=logstash
+      - LOGSTASH_PORT=5000
   backend2:
     image: systelab/seed-jee:latest
     labels:
@@ -90,6 +101,7 @@ services:
       - "traefik.backend.loadbalancer.method=wrr"
     depends_on:
       - db
+      - logstash
     environment:
       - MYSQL_URI=db:3306
       - MYSQL_HOST=db
@@ -97,6 +109,8 @@ services:
       - MYSQL_DATABASE=SEED
       - MYSQL_USER=SEED
       - MYSQL_PASSWORD=SEED
+      - LOGSTASH_HOST=logstash
+      - LOGSTASH_PORT=5000
   frontent1:
     image: systelab/seed-angular:latest
     ports:
@@ -105,10 +119,41 @@ services:
       - traefik
     environment:
       - BACKEND=http://127.0.0.1:90
+  elasticsearch:
+    image: docker.elastic.co/elasticsearch/elasticsearch-oss:6.2.1
+    volumes:
+      - ./docker/elasticsearch/config/elasticsearch.yml:/usr/share/elasticsearch/config/elasticsearch.yml:ro
+    ports:
+      - "9200:9200"
+      - "9300:9300"
+    environment:
+      ES_JAVA_OPTS: "-Xmx256m -Xms256m"
+  logstash:
+    image: docker.elastic.co/logstash/logstash-oss:6.2.1
+    volumes:
+      - ./docker/logstash/config/logstash.yml:/usr/share/logstash/config/logstash.yml:ro
+      - ./docker/logstash/pipeline:/usr/share/logstash/pipeline:ro
+    ports:
+      - "5000:5000"
+    environment:
+      LS_JAVA_OPTS: "-Xmx256m -Xms256m"
+    depends_on:
+      - elasticsearch
+  kibana:
+    image: docker.elastic.co/kibana/kibana-oss:6.2.1
+    volumes:
+      - ./docker/kibana/config/:/usr/share/kibana/config:ro
+    ports:
+      - "5601:5601"
+    depends_on:
+      - elasticsearch
+
 ```
 
 In order to run this configuration use the command:
 
 ```bash
-docker-compose up -d
+docker-compose -f docker-compose-with-elk.yml up -d
 ```
+
+Browse http://localhost to run the application, http://localhost:90/seed/swagger/ in order to get the API main page, http://localhost:8080/ to get traefik  and http://localhost:5601/ to get the Kibana main page. 
